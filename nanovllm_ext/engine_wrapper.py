@@ -6,12 +6,9 @@ from nanovllm_ext.telemetry_scheduler import EngineMetrics, TelemetryScheduler
 
 
 class InstrumentedLLM(LLM):
-    """nano-vLLM engine instrumented with TelemetryScheduler (FCFS / SJF + KV-cache metrics)."""
-
     def __init__(self, model: str, scheduling_policy: Literal["fcfs", "sjf"] = "fcfs", **kwargs):
         super().__init__(model, **kwargs)
         self.scheduling_policy = scheduling_policy
-        # Preserve initialized config values from the base scheduler
         base = self.scheduler
         cfg_proxy = type(
             "SchedulerCfg",
@@ -25,6 +22,21 @@ class InstrumentedLLM(LLM):
             },
         )()
         self.scheduler = TelemetryScheduler(cfg_proxy, policy=scheduling_policy)
+
+    def exit(self) -> None:
+        if hasattr(self, "model_runner"):
+            super().exit()
+
+    def set_policy(self, policy: Literal["fcfs", "sjf"]) -> None:
+        if policy not in ("fcfs", "sjf"):
+            raise ValueError(f"Unsupported scheduling policy: {policy}")
+        self.scheduling_policy = policy
+        self.scheduler.policy = policy
+        self.scheduler.block_manager.hash_to_block_id.clear()
+        for block in self.scheduler.block_manager.blocks:
+            block.hash = -1
+            block.token_ids = []
+        self.reset_telemetry()
 
     def reset_telemetry(self) -> None:
         self.scheduler.step_count = 0
