@@ -1,0 +1,26 @@
+﻿name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . --no-deps
+          pip install pytest numpy xxhash transformers fastapi uvicorn httpx ruff
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Lint with Ruff
+        run: ruff check nanovllm_ext tests benchmarks
+      - name: Run CPU Test Suite
+        run: pytest -v
